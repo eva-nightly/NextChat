@@ -79,6 +79,7 @@ import {
 
 import { uploadImage as uploadImageRemote } from "@/app/utils/chat";
 
+dynamic from "next/dynamic";
 import dynamic from "next/dynamic";
 
 import { ChatControllerPool } from "../client/controller";
@@ -133,6 +134,25 @@ const ttsPlayer = createTTSPlayer();
 const Markdown = dynamic(async () => (await import("./markdown")).Markdown, {
   loading: () => <LoadingIcon />,
 });
+
+function formatMessageContent(message: ChatMessage) {
+  const rawContent = getMessageTextContent(message);
+  if (message.isError) {
+    try {
+      const parsed = JSON.parse(rawContent);
+      const errorObj = parsed?.error ?? parsed;
+      const errorMsg =
+        errorObj?.message ||
+        (typeof errorObj === "string" ? errorObj : rawContent);
+      const errorCode =
+        errorObj?.code || errorObj?.type || errorObj?.status || parsed?.code;
+      return `> ⚠️ **Error**${errorCode ? ` (${errorCode})` : ""}\n>\n> ${errorMsg}`;
+    } catch {
+      return `> ⚠️ **Error**\n>\n> ${rawContent}`;
+    }
+  }
+  return rawContent;
+}
 
 const MCPAction = () => {
   const navigate = useNavigate();
@@ -524,7 +544,22 @@ export function ChatActions(props: {
 
   // stop all responses
   const couldStop = ChatControllerPool.hasPending();
-  const stopAll = () => ChatControllerPool.stopAll();
+  const stopAll = () => {
+    ChatControllerPool.stopAll();
+    chatStore.updateTargetSession(session, (session) => {
+      session.messages.forEach((m) => {
+        if (m.streaming) {
+          m.streaming = false;
+          const stoppedNotice = "\n\n> ⏹️ _Response stopped_";
+          if (typeof m.content === "string") {
+            if (!m.content.includes(stoppedNotice)) {
+              m.content += stoppedNotice;
+            }
+          }
+        }
+      });
+    });
+  };
 
   // switch model
   const currentModel = session.mask.modelConfig.model;
@@ -1142,8 +1177,22 @@ function _Chat() {
   };
 
   // stop response
-  const onUserStop = (messageId: string) => {
-    ChatControllerPool.stop(session.id, messageId);
+  const onUserStop = (messageId: string | number) => {
+    ChatControllerPool.stop(session.id, String(messageId));
+    chatStore.updateTargetSession(session, (session) => {
+      const target = session.messages.find(
+        (m, idx) => m.id === messageId || idx === messageId,
+      );
+      if (target) {
+        target.streaming = false;
+        const stoppedNotice = "\n\n> ⏹️ _Response stopped_";
+        if (typeof target.content === "string") {
+          if (!target.content.includes(stoppedNotice)) {
+            target.content += stoppedNotice;
+          }
+        }
+      }
+    });
   };
 
   useEffect(() => {
@@ -1182,7 +1231,7 @@ function _Chat() {
       e.key === "ArrowUp" &&
       userInput.length <= 0 &&
       !(e.metaKey || e.altKey || e.ctrlKey)
-    ) {
+    )
       setUserInput(chatStore.lastInput ?? "");
       e.preventDefault();
       return;
@@ -1970,7 +2019,7 @@ function _Chat() {
                           <div className={styles["chat-message-item"]}>
                             <Markdown
                               key={message.streaming ? "loading" : "done"}
-                              content={getMessageTextContent(message)}
+                              content={formatMessageContent(message)}
                               loading={
                                 (message.preview || message.streaming) &&
                                 message.content.length === 0 &&
