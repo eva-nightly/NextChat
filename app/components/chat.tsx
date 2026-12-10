@@ -1182,7 +1182,8 @@ function _Chat() {
       e.key === "ArrowUp" &&
       userInput.length <= 0 &&
       !(e.metaKey || e.altKey || e.ctrlKey)
-    ) {
+    )
+      {
       setUserInput(chatStore.lastInput ?? "");
       e.preventDefault();
       return;
@@ -1970,7 +1971,11 @@ function _Chat() {
                           <div className={styles["chat-message-item"]}>
                             <Markdown
                               key={message.streaming ? "loading" : "done"}
-                              content={getMessageTextContent(message)}
+                              content={
+                                message.isError
+                                  ? `${getMessageTextContent(message)}\n\n---\n\n**Explanation:** The provider could not complete the request.\n\n**Next Steps:**\n- Verify your API key, endpoint, and network connection in Settings.\n- Check your model provider account balance and quota limits.\n- Ensure the selected model is available or try switching to another model.\n- Retry sending your request.`
+                                  : getMessageTextContent(message)
+                              }
                               loading={
                                 (message.preview || message.streaming) &&
                                 message.content.length === 0 &&
