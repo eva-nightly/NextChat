@@ -457,10 +457,14 @@ export function MaskPage() {
 
   // refactored already, now it accurate
   const onSearch = (text: string) => {
-    setSearchText(text);
-    if (text.length > 0) {
-      const result = allMasks.filter((m) =>
-        m.name.toLowerCase().includes(text.toLowerCase()),
+    setSearchText(text);\n    if (text.length > 0) {
+      const query = text.toLowerCase();
+      const result = allMasks.filter(
+        (m) =>
+          m.name.toLowerCase().includes(query) ||
+          m.context.some((c) =>
+            getMessageTextContent(c).toLowerCase().includes(query),
+          ),
       );
       setSearchMasks(result);
     } else {
